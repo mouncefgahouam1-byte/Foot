@@ -38,12 +38,23 @@ const TV=[["beIN","https://www.beinsports.com"],["Canal+","https://www.canalplus
 let d=new Date(),ev=[],favOnly=false,favs=new Set();
 try{favs=new Set(JSON.parse(localStorage.getItem("favs")||"[]"))}catch(e){}
 const iso=x=>x.toLocaleDateString("sv-SE");
+const LG=[4328,4334,4335,4331,4332];
+async function get(u){const r=await fetch(u);if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}
+let info="";
 async function load(){
   const k="day-"+iso(d);$("#day").textContent=d.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
-  $("#list").innerHTML='<p class="msg">Chargement…</p>';
-  try{const r=await fetch(API+"?d="+iso(d)+"&s=Soccer");const j=await r.json();ev=j.events||[];
-    try{localStorage.setItem(k,JSON.stringify(ev))}catch(e){}}
-  catch(e){try{ev=JSON.parse(localStorage.getItem(k)||"[]")}catch(x){ev=[]}}
+  $("#list").innerHTML='<p class="msg">Chargement…</p>';info="";ev=[];
+  const B="https://www.thesportsdb.com/api/v1/json/"+KEY+"/";
+  try{const j=await get(B+"eventsday.php?d="+iso(d)+"&s=Soccer");ev=j.events||[]}catch(e){info="Source 1 : "+e.message}
+  if(!ev.length){
+    try{
+      const rs=await Promise.all(LG.flatMap(id=>[get(B+"eventsnextleague.php?id="+id),get(B+"eventspastleague.php?id="+id)]));
+      ev=rs.flatMap(j=>j.events||j.results||[]).filter(e=>e.dateEvent===iso(d));
+      info+=(info?" · ":"")+"Source limitée aux 5 grands championnats";
+    }catch(e){info+=(info?" · ":"")+"Source 2 : "+e.message}
+  }
+  if(ev.length){try{localStorage.setItem(k,JSON.stringify(ev))}catch(e){}}
+  else{try{ev=JSON.parse(localStorage.getItem(k)||"[]")}catch(x){}}
   const ls=[...new Set(ev.map(e=>e.strLeague).filter(Boolean))].sort(),cur=$("#lg").value;
   $("#lg").innerHTML='<option value="">Tous les championnats</option>'+ls.map(l=>`<option${l===cur?" selected":""}>${l}</option>`).join("");
   render();
@@ -55,7 +66,7 @@ function state(e){const s=(e.strStatus||"").toUpperCase();
 function render(){
   const lg=$("#lg").value;
   let r=ev.filter(e=>(!lg||e.strLeague===lg)&&(!favOnly||favs.has(e.idEvent)));
-  if(!r.length){$("#list").innerHTML='<p class="msg">Aucun match pour ce filtre.</p>';return}
+  if(!r.length){$("#list").innerHTML='<p class="msg">Aucun match ce jour-là.<br><small>'+info+'</small></p>';return}
   const by={};r.forEach(e=>(by[e.strLeague]=by[e.strLeague]||[]).push(e));
   $("#list").innerHTML=Object.keys(by).sort().map(l=>`<h2>${l}</h2>`+by[l].map(e=>{
     const[s,live]=state(e),sc=e.intHomeScore!=null&&e.intHomeScore!=="";

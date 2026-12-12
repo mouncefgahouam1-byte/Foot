@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Coup d’envoi</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#1f7a45">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f3f5ef;--card:#fff;--ink:#14231a;--mute:#5d6b62;--line:#dfe4da;--ac:#1f7a45;--live:#d92d2d}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1a13;--card:#17261c;--ink:#eef3ea;--mute:#9fb0a4;--line:#27392d;--ac:#4cc27f;--live:#ff5a5a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:640px;margin:auto;padding:14px}
+h1{margin:4px 0 12px;font-size:28px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+select{flex:1;min-width:0}
+.day{font-weight:600;text-align:center;flex:1}
+h2{font-size:14px;color:var(--mute);margin:16px 0 6px}
+.m{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:8px}
+.top{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-bottom:6px}
+.live{color:var(--live);font-weight:700}
+.t{display:flex;justify-content:space-between;font-size:17px;padding:2px 0}.t b{font-size:22px}
+.w{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.w a{font-size:13px;text-decoration:none;color:#fff;background:var(--ac);padding:5px 10px;border-radius:8px}
+.w a.y{background:var(--live)}
+.msg{text-align:center;color:var(--mute);padding:30px 0}
+</style></head><body><main>
+<h1>⚽ Coup d’envoi</h1>
+<div class="bar"><button id="prev" aria-label="Jour précédent">‹</button><div class="day" id="day"></div><button id="next" aria-label="Jour suivant">›</button></div>
+<div class="bar"><select id="lg" aria-label="Championnat"><option value="">Tous les championnats</option></select><button id="fav">☆ Favoris</button></div>
+<div id="list"></div>
+<script>
+const KEY="3"; // clé gratuite publique de TheSportsDB
+const API="https://www.thesportsdb.com/api/v1/json/"+KEY+"/eventsday.php";
+const $=s=>document.querySelector(s);
+const TV=[["beIN","https://www.beinsports.com"],["Canal+","https://www.canalplus.com"],["DAZN","https://www.dazn.com"],["Prime Video","https://www.primevideo.com"]];
+let d=new Date(),ev=[],favOnly=false,favs=new Set();
+try{favs=new Set(JSON.parse(localStorage.getItem("favs")||"[]"))}catch(e){}
+const iso=x=>x.toLocaleDateString("sv-SE");
+async function load(){
+  const k="day-"+iso(d);$("#day").textContent=d.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
+  $("#list").innerHTML='<p class="msg">Chargement…</p>';
+  try{const r=await fetch(API+"?d="+iso(d)+"&s=Soccer");const j=await r.json();ev=j.events||[];
+    try{localStorage.setItem(k,JSON.stringify(ev))}catch(e){}}
+  catch(e){try{ev=JSON.parse(localStorage.getItem(k)||"[]")}catch(x){ev=[]}}
+  const ls=[...new Set(ev.map(e=>e.strLeague).filter(Boolean))].sort(),cur=$("#lg").value;
+  $("#lg").innerHTML='<option value="">Tous les championnats</option>'+ls.map(l=>`<option${l===cur?" selected":""}>${l}</option>`).join("");
+  render();
+}
+function state(e){const s=(e.strStatus||"").toUpperCase();
+  if(["FT","AET","PEN","MATCH FINISHED"].includes(s))return["Terminé",0];
+  if(!s||["NS","NOT STARTED"].includes(s))return[(e.strTimeLocal||e.strTime||"").slice(0,5)||"À venir",0];
+  return[s,1]}
+function render(){
+  const lg=$("#lg").value;
+  let r=ev.filter(e=>(!lg||e.strLeague===lg)&&(!favOnly||favs.has(e.idEvent)));
+  if(!r.length){$("#list").innerHTML='<p class="msg">Aucun match pour ce filtre.</p>';return}
+  const by={};r.forEach(e=>(by[e.strLeague]=by[e.strLeague]||[]).push(e));
+  $("#list").innerHTML=Object.keys(by).sort().map(l=>`<h2>${l}</h2>`+by[l].map(e=>{
+    const[s,live]=state(e),sc=e.intHomeScore!=null&&e.intHomeScore!=="";
+    const q=encodeURIComponent(e.strHomeTeam+" "+e.strAwayTeam+" résumé");
+    return `<article class="m"><div class="top"><span class="${live?"live":""}">${live?"● ":""}${s}</span><button data-f="${e.idEvent}" aria-label="Favori">${favs.has(e.idEvent)?"★":"☆"}</button></div>
+<div class="t"><span>${e.strHomeTeam}</span><b>${sc?e.intHomeScore:"–"}</b></div><div class="t"><span>${e.strAwayTeam}</span><b>${sc?e.intAwayScore:"–"}</b></div>
+<div class="w">${TV.map(t=>`<a href="${t[1]}" target="_blank" rel="noopener">${t[0]}</a>`).join("")}<a class="y" href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener">Résumé</a></div></article>`}).join("")).join("");
+}
+$("#prev").onclick=()=>{d.setDate(d.getDate()-1);load()};
+$("#next").onclick=()=>{d.setDate(d.getDate()+1);load()};
+$("#lg").onchange=render;
+$("#fav").onclick=()=>{favOnly=!favOnly;$("#fav").textContent=(favOnly?"★":"☆")+" Favoris";render()};
+$("#list").onclick=e=>{const b=e.target.closest("[data-f]");if(!b)return;const i=b.dataset.f;favs.has(i)?favs.delete(i):favs.add(i);try{localStorage.setItem("favs",JSON.stringify([...favs]))}catch(x){}render()};
+load();setInterval(()=>{if(iso(d)===iso(new Date()))load()},60000);
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js");
+</script></main></body></html>
